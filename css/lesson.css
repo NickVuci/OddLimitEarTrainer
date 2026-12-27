@@ -17,6 +17,7 @@
 .sinfo h2 .m{font-family:var(--font-mono);font-weight:500;font-size:.86em}
 .desc .m{font-family:var(--font-mono);font-weight:500}
 .sinfo .desc{min-height:4.5em}
+.shead{height:134px}
 .sinfo .desc[hidden]{display:none}
 
 /* the parts, as tabs that also draw the line above the progress row */
@@ -79,13 +80,13 @@
 .devbar.off{opacity:.4;pointer-events:none}
 
 @media (max-width:640px){
-  .sinfo .desc{min-height:4.26em}
+  .shead{height:122px}.sinfo .desc{min-height:4.26em}
   .parts button{font-size:11px;height:31px}
   .tunebox .dial{height:76px}
   .prog .stepl{letter-spacing:.1em}
 }
 @media (max-width:350px){.fine span{visibility:hidden}.fine{justify-content:space-between}.fine span{flex:0 1 0;width:0}.parts button{font-size:10px;letter-spacing:-.01em}.parts{gap:3px}.cxcard{padding:8px}.cxcard b{font-size:17px}}
-@media (max-height:700px){.sinfo .desc{min-height:2.84em}.parts button{height:27px;padding-top:5px}.tunebox,.singbox{gap:7px}.singbox .trace{height:96px}.tunebox .dial{height:60px}.out{height:28px;line-height:28px}.singbox .roomnote{display:none}.singbox:has(.roomnote b) .roomnote{display:block;height:36px;white-space:normal}}
+@media (max-height:700px){.shead{height:100px}.sinfo{gap:1px}.sinfo .desc{min-height:2.84em;margin-top:2px}.parts button{height:27px;padding-top:5px}.tunebox,.singbox{gap:7px}.singbox .trace{height:96px}.tunebox .dial{height:60px}.out{height:28px;line-height:28px}.singbox .roomnote{display:none}.singbox:has(.roomnote b) .roomnote{display:block;height:36px;white-space:normal}}
 
 /* short phones: a smaller path and tighter notes, so the work fits under the panel */
 @media (max-height:700px){
@@ -100,5 +101,6 @@
   .path{grid-area:1/1/2/3}.pslide{grid-area:2/1/3/3}.devbar{grid-area:3/1/4/3}
   .panel{grid-area:4/1/8/2}.lcards,.tunebox,.singbox{grid-area:4/2}.choices{grid-area:5/2}.lcards[hidden]+.choices{grid-row:4}.suggest{grid-area:6/2}
   .bighex{width:80px;height:92px}.bighex b{font-size:19px}.biglat{width:100px;height:100px}.sinfo h2.long{font-size:20px}.desc{font-size:13px}
-  .singbox .trace{height:clamp(110px,22vh,200px)}.sinfo .desc{min-height:4.5em}
+  .singbox .trace{height:clamp(96px,22vh,200px)}
+  .shead{height:134px}.sinfo .desc{min-height:4.5em;-webkit-line-clamp:3}
 }
