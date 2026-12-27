@@ -81,6 +81,14 @@ await check('a lesson: parts in order, singing skipped and returned to, and left
   await p.click('#play'); await p.click('#openSet'); await p.click('#o-sing [data-v=false]'); await p.click('#setSheet [data-close]'); const n = await walk(p, { acc: 1, sing: true, stages: 7 }); assert.equal(n.n.sing, undefined, 'left out means it never opens'); assert.equal(n.done, 7);
   await p.reload(); await p.waitForFunction('window.xenear'); assert.equal(await p.textContent('#pcount'), '7 / 55'); await p.context().close();
 });
+await check('naming: the last answer never gives away the next one', async () => {
+  const p = await open({ keys: { 'olet-path-v1': { v: 2, done: 5, cur: 5, sides: {}, sp: {} } } }); await mute(p);
+  const runs = await p.evaluate(() => [0, 1, 2].map(step => {
+    const T = xenear.rooms.path.test; T.P.sides['6/5'] = ['hear', 'tune', 'sing']; T.P.sp[5] = { n: {}, name: { step, run: step ? {} : { '6/5': 5 } } }; T.openPart('name');   // in the first step, one ratio is already done
+    let last = null, row = 0, same = 0, most = 0, first = 0; for (let i = 0; i < 4000; i++) { const k = T.job.pick(last, row); row = k === last ? row + 1 : 1; same += k === last; first += k === '6/5'; most = Math.max(most, row); last = k; } return { same: same / 4000, most, first: first / 4000 };
+  }));
+  assert.ok(runs[0].same > .38 && runs[0].same < .48, `two tiles repeat ${runs[0].same}`); assert.ok(Math.abs(runs[0].first - .5) < .04, `and lean ${runs[0].first}`); assert.equal(runs[0].most, 3); assert.equal(runs[1].same, 0, 'three tiles on one root never repeat'); assert.ok(runs[2].most <= 3); await p.context().close();
+});
 await check('a review visits each due ratio, fills open sides, and asks a missed one again', async () => {
   const past = { h: '111', n: 3, ok: 3, t: 1, box: 1, due: 1 }, all = ['hear', 'tune', 'sing', 'name', 'melody', 'chord'];
   const p = await open({ keys: { 'nv:progress:ear': { v: 1, items: { '3/2': past, '4/3': past, '5/3': past, '5/4': { ...past, seen: { tune: 5, sing: 4, name: 1, melody: 3, chord: 2 } }, '17/16': past } }, 'olet-path-v1': { v: 2, done: 5, cur: 5, sides: { '3/2': all, '4/3': all.slice(0, 5), '5/3': ['hear', 'name', 'melody', 'chord', 'sing'], '5/4': all }, sp: {} } } }); await mute(p);

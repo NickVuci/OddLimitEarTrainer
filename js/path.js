@@ -117,8 +117,10 @@ export function startPath({ sound, progress, active }) {
       ui.step(j.free ? 'Practice' : over ? 'Named' : pool ? 'Every ratio' : ['Against the nearest', 'Against two', 'Mixed review'][w.step], j.free ? {} : { f, count: over ? `${tot} / ${tot}` : `${got} / ${tot}`, side: (steps.indexOf(w.step) + f) / steps.length });
     };
     j.pick = (last, inARow) => {
-      const ks = keys(), ban = last && ks.length > 1 && (!rule().moves || inARow >= 3) ? last : null, ok = list => list.filter(k => k !== ban);   // on one root nothing repeats; on a moving one, three in a row at most
+      // on one root nothing repeats, and on a moving one three in a row is the most; between only two ratios that would give the answer away, so each round is an even toss
+      const ks = keys(), two = ks.length === 2, ban = last && ks.length > 1 && (inARow >= 3 || (!rule().moves && !two)) ? last : null, ok = list => list.filter(k => k !== ban);
       if (j.free && j.x) { const o = ok(ks.filter(k => k !== j.x)); return (j.x !== ban && Math.random() < .5) || !o.length ? j.x : o[Math.floor(Math.random() * o.length)]; }
+      if (two) { const o = ok(ks); return o[Math.floor(Math.random() * o.length)]; }
       const todo = left(), done = ks.filter(k => !todo.includes(k)), src = todo.length && (Math.random() < .8 || !done.length) ? todo : done, from = ok(src).length ? ok(src) : ok(ks);
       return from[Math.floor(Math.random() * from.length)];
     };
