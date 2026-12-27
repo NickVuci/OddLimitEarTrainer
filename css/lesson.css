@@ -67,6 +67,7 @@
 .dtarget::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:calc(var(--z) * 2);margin-left:calc(var(--z) * -1);background:var(--gold);opacity:.22}
 .tunebox .dial{height:84px}
 .singbox .trace{flex:none;height:clamp(84px,13vh,170px)}
+.singbox .knobs button{white-space:nowrap}
 .holdbar{height:4px;margin-top:-6px;background:var(--burgundy-soft);overflow:hidden}
 .holdbar i{display:block;height:100%;width:0;background:var(--foil);background-size:260% 100%}
 .linkish b{font-weight:600}
@@ -85,7 +86,8 @@
   .tunebox .dial{height:76px}
   .prog .stepl{letter-spacing:.1em}
 }
-@media (max-width:350px){.fine span{visibility:hidden}.fine{justify-content:space-between}.fine span{flex:0 1 0;width:0}.parts button{font-size:10px;letter-spacing:-.01em}.parts{gap:3px}.cxcard{padding:8px}.cxcard b{font-size:17px}}
+@media (max-width:400px){.singbox .knobs{gap:6px}.singbox .knobs button{padding:0 8px;font-size:12px}}
+@media (max-width:350px){.singbox .knobs button{padding:0 6px;font-size:11.5px}.fine span{visibility:hidden}.fine{justify-content:space-between}.fine span{flex:0 1 0;width:0}.parts button{font-size:10px;letter-spacing:-.01em}.parts{gap:3px}.cxcard{padding:8px}.cxcard b{font-size:17px}}
 @media (max-height:700px){.shead{height:100px}.sinfo{gap:1px}.sinfo .desc{min-height:2.84em;margin-top:2px}.parts button{height:27px;padding-top:5px}.tunebox,.singbox{gap:7px}.singbox .trace{height:96px}.tunebox .dial{height:60px}.out{height:28px;line-height:28px}.singbox .roomnote{display:none}.singbox:has(.roomnote b) .roomnote{display:block;height:36px;white-space:normal}}
 
 /* short phones: a smaller path and tighter notes, so the work fits under the panel */

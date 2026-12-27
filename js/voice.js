@@ -19,12 +19,14 @@ export const MIC_HELP = {
  */
 export function createVoice({ onLost = () => {} } = {}) {
   const tracker = createTracker({ gateBase: () => gateLevel(S.gate) }), mic = createMic({ onLost });
-  let target = null, tol = 15, blind = false, hold = 0, sum = 0, n = 0, armed = true, blocked = 0, paused = 0, lastVoice = 0, prev = 0, vw = [], still = [], last = null, trail = [];
+  let target = null, tol = 15, blind = false, hold = 0, sum = 0, n = 0, armed = true, blocked = 0, paused = 0, lastVoice = 0, prev = 0, droneHz = 0, vw = [], still = [], last = null, trail = [];
   const clear = () => { hold = sum = n = 0; still = []; };
   const api = {
     mic, get trail() { return trail; },
     aim(c, o = {}) { target = c; tol = o.tol ?? tol; blind = !!o.blind; clear(); armed = true; last = null; },
     zone(t) { tol = t; },
+    /** The drone being sung over, or 0. It is taken out of what the microphone hears, so it can come from a speaker. */
+    drone(hz) { droneHz = hz; },
     /** Nothing counts until then: the app itself is sounding. */
     block(until) { blocked = Math.max(blocked, until); },
     /** Nothing counts, and the note has to be left before the next one. */
@@ -34,7 +36,7 @@ export function createVoice({ onLost = () => {} } = {}) {
     stop() { mic.stop(); tracker.reset(); clear(); },
     /** One frame: { level, c, raw, dev, ok, hold 0–1, event: 'match' | 'try' | null, err, state } or null with the microphone off. */
     read(now, rootHz) {
-      const dt = Math.min(100, now - prev); prev = now; const r = mic.read(tracker, now, rootHz); if (!r) return null;
+      const dt = Math.min(100, now - prev); prev = now; const r = mic.read(tracker, now, rootHz, droneHz); if (!r) return null;
       const f = { level: Math.min(1, Math.max(0, (20 * Math.log10(Math.max(r.rms, 1e-6)) + 65) / 40)), c: null, raw: null, dev: null, ok: false, event: null, err: 0, silent: false, state: now < paused ? 'rest' : now < blocked ? 'wait' : 'sing' };
       if (r.c !== null) {
         // the trace is the live pitch; the score uses a 320 ms average, so vibrato doesn't wobble the verdict

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { oddLimitRatios, octaveReduce, chordRatio, nearestJust, ratioName } from '../js/xen.js';
 import { buildSet, activeIds, itemFromId, parseScl, mosModes, mosPatterns, describe, PRESETS } from '../js/sets.js';
 import { createProgress, exportAll, importAll } from '../js/progress.js';
-import { createTracker } from '../js/tracker.js';
+import { createTracker, withoutTone } from '../js/tracker.js';
 import * as L from '../js/lesson.js';
 import { judgeNote, melodyNotes, chordNotes, intervalNotes } from '../js/rounds.js';
 import { offTarget } from '../js/tuner.js';
@@ -81,6 +81,15 @@ test('the tracker follows a sung note to within two cents, and ignores silence',
     const t = createTracker(); let got = null; for (let n = 0; n < 40; n++) got = t.step(voice(root * 2 ** (c / 1200), n / 60), sr, 2, n * 16.7, root).c; near(got, c, 2);
   }
   const t = createTracker(); for (let n = 0; n < 10; n++) assert.equal(t.step(new Float32Array(4096), sr, 2, n * 16.7, 130.81).c, null);
+});
+
+test('a voice is followed over a drone as loud as itself, and the drone alone is silence', () => {
+  const SR = 48000, N = 4096, root = 130.81, hear = (ratio, voice) => {
+    const x = new Float32Array(SR), out = []; for (let i = 0; i < SR; i++) for (let k = 1; k <= 8; k++) x[i] += .05 * (Math.sin(2 * Math.PI * root * k * i / SR + k) + voice * Math.sin(2 * Math.PI * root * ratio * k * i / SR + 2 * k)) / k;
+    const T = createTracker(), own = new Float32Array(N); for (let at = 9000; at < SR; at += 800) out.push(T.step(withoutTone(x.subarray(at - 8192, at), N, SR / root * 1.0001, own), SR, 2, at / 48, root).c); return out.slice(6);
+  };
+  for (const [n, d] of [[16, 15], [7, 6], [6, 5], [3, 2], [7, 4], [15, 8]]) for (const c of hear(n / d, 1)) near(c, 1200 * Math.log2(n / d), 3);
+  assert.ok(hear(1.5, 0).every(c => c === null));
 });
 
 /* ---- lessons ---- */

@@ -71,6 +71,7 @@ export function startSing({ sound, progress, scope, active }) {
   }
   function loop(now) {
     raf = requestAnimationFrame(loop);
+    voice.drone(drone && cue !== 'free' ? rootHz() : 0);   // singing freely, the root is worth seeing too
     const f = voice.read(now, rootHz()); let near = null, nd = Infinity;
     if (f) {
       $('s-lvl').style.width = `${f.level * 100}%`;

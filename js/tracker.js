@@ -46,10 +46,19 @@ export function createTracker({ gateBase = () => 0.0015 } = {}) {
     reset() { T.voiced = false; T.sm = 0; T.lastV = 0; T.cand = null; T.candN = 0; gate = gateBase(); floor = 0.0005; },
   };
 }
+/**
+ * The last `count` samples of buf without a steady tone the app itself is sounding: each sample less the one a period of that tone
+ * earlier, which cancels the tone and its harmonics however the room colours them. A voice on any other pitch keeps its period.
+ */
+export function withoutTone(buf, count, period, out) {
+  const from = buf.length - count, whole = Math.ceil(period), part = whole - period;
+  for (let i = 0; i < count; i++) { const j = from + i, a = buf[j - whole]; out[i] = buf[j] - (a + (buf[j - whole + 1] - a) * part); }
+  return out;
+}
 export const gateLevel = g => 0.0008 * 25 ** (g / 10);
 
 export function createMic({ onLost = () => {} } = {}) {
-  let ctx = null, stream = null, nodes = null, an = null, buf = null, dec = 2, turn = 0, on = false;
+  let ctx = null, stream = null, nodes = null, an = null, buf = null, own = null, dec = 2, turn = 0, on = false;
   const mic = {
     get on() { return on; },
     async start({ noise = false } = {}) {
@@ -62,7 +71,7 @@ export function createMic({ onLost = () => {} } = {}) {
         stream = s;
         const src = a.createMediaStreamSource(s), hp = a.createBiquadFilter(), lp = a.createBiquadFilter(); an = a.createAnalyser();
         hp.type = 'highpass'; hp.frequency.value = 65; hp.Q.value = .7; lp.type = 'lowpass'; lp.frequency.value = 1500; lp.Q.value = .7;
-        dec = Math.max(1, Math.ceil(a.sampleRate / 24000)); an.fftSize = 2 ** Math.ceil(Math.log2(2048 * dec)); an.smoothingTimeConstant = 0; buf = new Float32Array(an.fftSize);
+        dec = Math.max(1, Math.ceil(a.sampleRate / 24000)); an.fftSize = 2 ** Math.ceil(Math.log2(2048 * dec + a.sampleRate / 55)); an.smoothingTimeConstant = 0; buf = new Float32Array(an.fftSize); own = new Float32Array(2048 * dec);
         src.connect(hp); hp.connect(lp); lp.connect(an); nodes = [src, hp, lp, an];   // never connected to the output
         s.getTracks().forEach(t => { t.onended = () => { mic.stop(); onLost(); }; });
         if (a.state !== 'running') a.resume();
@@ -71,9 +80,13 @@ export function createMic({ onLost = () => {} } = {}) {
     },
     stop() {
       turn++; stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); nodes?.forEach(n => n.disconnect());
-      if (ctx && ctx.state !== 'closed') ctx.close().catch(() => {}); ctx = stream = nodes = an = buf = null; on = false;
+      if (ctx && ctx.state !== 'closed') ctx.close().catch(() => {}); ctx = stream = nodes = an = buf = own = null; on = false;
     },
-    read(tracker, now, rootHz) { if (!on || !an) return null; an.getFloatTimeDomainData(buf); return tracker.step(buf, ctx.sampleRate, dec, now, rootHz); },
+    /** droneHz is a held tone of the app's own, left out of what is heard; 0 for none. */
+    read(tracker, now, rootHz, droneHz = 0) {
+      if (!on || !an) return null; an.getFloatTimeDomainData(buf); const n = own.length;
+      return tracker.step(droneHz ? withoutTone(buf, n, ctx.sampleRate / droneHz, own) : buf.subarray(buf.length - n), ctx.sampleRate, dec, now, rootHz);
+    },
   };
   return mic;
 }

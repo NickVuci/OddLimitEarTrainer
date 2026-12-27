@@ -24,7 +24,7 @@ Each ratio's hexagon has a side for each part of its lesson. A side turns gold w
 | Melody | Name the notes of a short phrase that uses it, from the root or between two upper notes | 4 clean rounds |
 | Chord | Name the notes of a chord that holds it, simplest chords first | 4 clean rounds |
 
-The root stays on 220 Hz until the mixed review, then moves. Chords use only ratios already met; five early ratios (3/2, 5/3, 7/4, 11/6 and 13/7) have no such chord yet, so one gap in theirs is met soon after. Singing can be skipped: the path goes on and that side stays open. Options can leave it out of every lesson.
+The root stays on 220 Hz until the mixed review, then moves. Chords use only ratios already met; five early ratios (3/2, 5/3, 7/4, 11/6 and 13/7) have no such chord yet, so one gap in theirs is met soon after. In Sing, a drone holds the root while the note is still being played first; it can stay on throughout or be left out. The drone is subtracted from what the microphone hears, so it can come from a speaker. Singing can be skipped: the path goes on and that side stays open. Options can leave it out of every lesson.
 
 A full-limit stage tunes, sings and names anything in the limit, then ends on its own chords, over and under, and the whole stack (4:5:6:7 for the 7-odd-limit).
 
