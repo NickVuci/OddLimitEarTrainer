@@ -4,7 +4,7 @@ A Nick Vuci applet for learning to hear just intervals, one odd limit at a time,
 
 **Play it:** https://nickvuci.github.io/OddLimitEarTrainer/
 
-The trainer is a single pathway. Each odd limit is broken into ratio stages, one per interval, followed by a full-limit stage for that odd limit's tonality diamond. A ratio stage starts with listening to the interval from random starting notes. Then you identify it against the nearest interval you've already covered, then against the two nearest, and finally against every interval covered so far.
+The trainer is a single pathway. Each odd limit is broken into ratio stages, one per interval, followed by a full-limit stage for that odd limit's tonality diamond. A ratio stage starts with listening to the interval from random starting notes. Then you identify it against the nearest interval you've already covered, then against the two nearest, and finally in a mixed review of up to eight tiles: its nearest neighbours, the ones you mix up most, and a random few to fill. The full-limit stage tests everything.
 
 ### Sing it
 
