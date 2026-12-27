@@ -1,0 +1,11 @@
+{
+  "name": "xenear",
+  "private": true,
+  "type": "module",
+  "description": "XenEar, the Nick Vuci ear trainer. No build step: this file is only for the tests.",
+  "scripts": {
+    "test": "node --import ./tests/libs.mjs --test tests/unit.test.mjs",
+    "test:browser": "node --import ./tests/libs.mjs tests/browser.mjs",
+    "start": "node tests/serve.mjs"
+  }
+}
