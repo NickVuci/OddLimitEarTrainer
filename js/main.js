@@ -21,13 +21,14 @@ const is = name => () => room === name;
 const rooms = {};
 wireSheets();
 
-rooms.path = startPath({ sound, progress, active: is('path'), sing: spec => { scope.visit(spec); go('sing'); } });
+rooms.path = startPath({ sound, progress, active: is('path') });
 progress.cover(rooms.path.covered());   // ratios mastered on the path come back for review
+const review = () => { closeSheet(false); go('path'); rooms.path.review(); };
 rooms.practice = startPractice({ sound, progress, scope, active: is('practice') });
 rooms.sing = startSing({ sound, progress, scope, active: is('sing') });
 rooms.tune = startTune({ sound, progress, scope, active: is('tune') });
-startPicker({ scope, progress, sound, tone: () => toneOf(S.timbre), openPractice: () => { closeSheet(false); go('practice'); } });
-startReport({ progress, scope, openPractice: () => go('practice'), beforeReload: () => { leaving = true; } });
+startPicker({ scope, progress, sound, tone: () => toneOf(S.timbre), review });
+startReport({ progress, scope, openPractice: () => go('practice'), review, beforeReload: () => { leaving = true; } });
 
 function show(name) {
   if (room === name) return;

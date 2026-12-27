@@ -5,6 +5,7 @@ import { TONES, toneOf } from './sound.js';
 import { activeIds, under } from './sets.js';
 import { chordRatio, signed } from './xen.js';
 import { createRing, drawTiles } from './ring.js';
+import { intervalNotes, melodyNotes, chordNotes, judgeNote, nearest } from './rounds.js';
 
 const ASKS = { interval: 'Interval', melody: 'Melody', chord: 'Chord', compare: 'Compare' };
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -17,7 +18,7 @@ export function startPractice({ sound, progress, scope, active }) {
   let size = { melody: 2, chord: 2, ...remember.get('size', {}) }, form = { melody: 0, chord: 0 };
   let set, pool = [], R = null, last = [], streak = 0, fresh = null, drone = null, timer = 0, session = { n: 0, ok: 0 }, begun = false, entered = false;
   const item = id => set.byId.get(id), centsOf = id => item(id)?.cents ?? 0;
-  const special = () => ['review', 'pair'].includes(set.spec.name) ? set.spec.name : null;   // these two run by their own rules
+  const duel = () => set.spec.name === 'pair';   // a pair runs by its own rules
 
   /** What can be asked now. A new set starts with three and brings in the next once these are solid. */
   function inPlay() {
@@ -28,12 +29,10 @@ export function startPractice({ sound, progress, scope, active }) {
     if (n !== was) { progress.grow[set.id] = n; progress.save(); }
     return on.slice(0, n);
   }
-  const targets = () => special() === 'review' ? pool.filter(id => progress.due().includes(id)) : pool;
-
   function chooseTarget() {
-    const t = targets(), ban = last.length >= 2 && last.at(-1) === last.at(-2) ? last.at(-1) : null;
+    const t = pool, ban = last.length >= 2 && last.at(-1) === last.at(-2) ? last.at(-1) : null;
     const from = t.filter(id => id !== ban && (t.length < 4 || id !== last.at(-1)));
-    const id = weighted(from.length ? from : t, special() === 'pair' ? () => 1 : progress.need);
+    const id = weighted(from.length ? from : t, duel() ? () => 1 : progress.need);
     last = [...last.slice(-3), id];
     return id;
   }
@@ -58,33 +57,25 @@ export function startPractice({ sound, progress, scope, active }) {
     let r, k = 0; do r = 130 * 2 ** (Math.random() * 1.2); while (lastRoot && Math.abs(1200 * Math.log2(r / lastRoot)) < 150 && ++k < 20);
     return lastRoot = r;
   }
-  const up = (root, c) => root * 2 ** (c / 1200);
-  function intervalNotes(c, root, mode, t = 0) {
-    const hi = up(root, c);
-    if (drone) return [{ hz: hi, at: t, dur: 1.7 }];   // the root is already sounding
-    if (mode === 'mel') return [{ hz: root, at: t, dur: .85 }, { hz: hi, at: t + .9, dur: .95 }];
-    if (mode === 'down') return [{ hz: hi, at: t, dur: .85 }, { hz: root, at: t + .9, dur: .95 }];
-    return [{ hz: root, at: t, dur: 1.8 }, { hz: hi, at: t, dur: 1.8 }];
-  }
+  const pairNotes = (c, root, mode, at = 0) => intervalNotes(root, c, mode, { at, drone: !!drone });
   function send(notes) {
     const len = sound.play(notes, { tone: R?.tone ?? toneOf(S.timbre) });
     const b = $('p-play'); b.classList.add('playing'); clearTimeout(send.t); send.t = setTimeout(() => b.classList.remove('playing'), len * 1000);
     return len;
   }
   function soundRound() {
-    const { root, mode, ids } = R;
-    if (R.ask === 'interval') return send(intervalNotes(centsOf(ids[0]), root, mode));
-    if (R.ask === 'melody') return send([...(drone ? [] : [{ hz: root, at: 0, dur: .75 }]), ...ids.map((id, i) => ({ hz: up(root, centsOf(id)), at: (i + (drone ? 0 : 1)) * .7, dur: i === ids.length - 1 ? 1.1 : .75 }))]);
-    if (R.ask === 'chord') { const g = Math.min(1, 1.9 / (ids.length + 1)); return send([...(drone ? [] : [{ hz: root, at: 0, dur: 2.6, gain: g }]), ...ids.map(id => ({ hz: up(root, centsOf(id)), at: 0, dur: 2.6, gain: g }))]); }
-    return send([...intervalNotes(R.sizes[0], root, mode), ...intervalNotes(R.sizes[1], root, mode, 2.3)]);
+    const { root, mode, ids } = R, all = ids.map(centsOf);
+    if (R.ask === 'interval') return send(pairNotes(all[0], root, mode));
+    if (R.ask === 'melody') return send(melodyNotes(root, all, { drone: !!drone }));
+    if (R.ask === 'chord') return send(chordNotes(root, all, { drone: !!drone }));
+    return send([...pairNotes(R.sizes[0], root, mode), ...pairNotes(R.sizes[1], root, mode, 2.3)]);
   }
-  const hear = id => send(intervalNotes(centsOf(id), R?.root ?? (hear.root ??= newRoot()), R?.mode ?? pickPlayback()));
+  const hear = id => send(pairNotes(centsOf(id), R?.root ?? (hear.root ??= newRoot()), R?.mode ?? pickPlayback()));
 
   /* ---- a round ---- */
   function next() {
     clearTimeout(timer); $('p-suggest').hidden = true;
     pool = inPlay(); begun = true;
-    if (special() === 'review' && !targets().length) return finishReview();
     if (fresh) return introduce();
     const base = { ask, root: newRoot(), mode: pickPlayback(), tone: S.vTone ? pick(Object.keys(TONES)) : toneOf(S.timbre), misses: 0, done: false };
     if (ask === 'compare') {
@@ -94,7 +85,7 @@ export function startPractice({ sound, progress, scope, active }) {
     } else {
       const n = ask === 'interval' ? 1 : Math.min(size[ask], ask === 'chord' ? pool.length : 6);
       const ids = ask === 'interval' ? [chooseTarget()] : ask === 'melody' ? melody(n) : chord(n);
-      R = { ...base, ids, found: [] };
+      R = { ...base, ids, found: [], chord: ask === 'chord' };
       tiles(chooseTiles([...new Set(ids)]));
     }
     ring.show(set, ask === 'compare' ? activeIds(set) : pool); sayLive(); bar(); soundRound();
@@ -119,28 +110,24 @@ export function startPractice({ sound, progress, scope, active }) {
     ring.show(set, pool); ring.mark({ [id]: 'lit' }); tiles(pool, true);
     ring.say({ top: 'New in play', big: item(id).label, line1: item(id).name || `${item(id).cents.toFixed(1)}¢`, line2: 'Heard rising, then together' });
     const root = newRoot(); hear.root = root;
-    send([...intervalNotes(centsOf(id), root, 'mel'), ...intervalNotes(centsOf(id), root, 'harm', 2)]); bar();
+    send([...pairNotes(centsOf(id), root, 'mel'), ...pairNotes(centsOf(id), root, 'harm', 2)]); bar();
   }
 
   function tap(id) {
-    if (!R || R.done) { if (R?.ask === 'compare' && R.done) { send(intervalNotes(R.sizes[+id], R.root, R.mode)); return; } if (item(id)) hear(id); return; }
+    if (!R || R.done) { if (R?.ask === 'compare' && R.done) { send(pairNotes(R.sizes[+id], R.root, R.mode)); return; } if (item(id)) hear(id); return; }
     if (R.ask === 'compare') return judgeCompare(+id);
-    const want = R.ask === 'chord' ? R.ids.filter(x => !R.found.includes(x)) : [R.ids[R.found.length]];
-    const tile = [...$('p-choices').querySelectorAll('.choice')].find(b => b.dataset.id === id);
-    if (!tile) return;
-    if (R.ask === 'chord' && R.found.includes(id)) return;
-    const right = want.includes(id), real = right ? id : R.ask === 'chord' ? nearest(want, id) : want[0];
+    const tile = [...$('p-choices').querySelectorAll('.choice')].find(b => b.dataset.id === id), v = tile && judgeNote(R, id, centsOf);
+    if (!v) return;
+    const { right, real } = v;
     progress.named(real, right);
     if (!right) {
       R.misses++; R.said = id; tile.classList.add('wrong', 'shake');
-      const n = progress.mixUp(progress.pairKey(real, id, centsOf)); if (n >= 2 && special() !== 'pair') R.suggest = [real, id, n];
-      if (R.ask !== 'chord') R.found.push(want[0]);   // the missed note is filled in and the melody goes on
+      const n = progress.mixUp(progress.pairKey(real, id, centsOf)); if (n >= 2 && !duel()) R.suggest = [real, id, n];
+      if (R.ask !== 'chord') R.found.push(real);   // the missed note is filled in and the melody goes on
     } else { R.found.push(id); if (R.ask !== 'melody') tile.classList.add('right'); }
     if (R.found.length < R.ids.length) { if (R.ask === 'melody') { clearTimeout(tap.t); tap.t = setTimeout(() => tile.classList.remove('wrong', 'shake'), 500); } if (S.sfx && !right) sound.chime('miss'); sayLive(); return; }
     finish();
   }
-  const nearest = (ids, id) => ids.reduce((b, x) => Math.abs(centsOf(x) - centsOf(id)) < Math.abs(centsOf(b) - centsOf(id)) ? x : b);
-
   function finish() {
     R.done = true; const ok = !R.misses; streak = ok ? streak + 1 : 0; session.n++; if (ok) session.ok++;
     if (S.sfx) sound.chime(ok ? 'ok' : 'miss');
@@ -154,7 +141,7 @@ export function startPractice({ sound, progress, scope, active }) {
       remember.set('size', size);
     }
     const before = pool.length; pool = inPlay(); if (pool.length > before && R.ask === 'interval') fresh = pool[before];
-    if (special() === 'pair' && streak >= S.duelNeed) return finishPair();
+    if (duel() && streak >= S.duelNeed) return finishPair();
     if (R.suggest) offerPair(...R.suggest);
     bar(); if (ok && S.goOn) timer = setTimeout(() => active() && next(), R.ask === 'interval' ? 1250 : 1900);
   }
@@ -188,16 +175,16 @@ export function startPractice({ sound, progress, scope, active }) {
     ring.say({ top: verdict(ok), big: R.ids.map(id => `<em>${item(id).label}</em>`).join(''), line1: whole ?? (ok ? '' : `${R.misses} ${R.misses === 1 ? 'miss' : 'misses'}`), line2: 'Tap a tile to hear it again', tone: ok ? 'ok' : 'no' });
   }
   function bar() {
-    const live = R && !R.done, on = activeIds(set).length, sp = special();
+    const live = R && !R.done, on = activeIds(set).length, pair = duel();
     $('p-playLabel').textContent = live ? 'Replay' : begun ? 'Next' : 'Play'; $('p-play').classList.toggle('next', !!R?.done && !R.misses);
     $('p-left').textContent = R?.done && R.said ? 'Hear both' : 'Root';
-    $('p-count').innerHTML = sp === 'pair' ? `<b>${Math.min(streak, S.duelNeed)}</b> of ${S.duelNeed} in a row` : sp === 'review' ? `<b>${targets().length}</b> left to review`
+    $('p-count').innerHTML = pair ? `<b>${Math.min(streak, S.duelNeed)}</b> of ${S.duelNeed} in a row`
       : ask === 'compare' ? `<b>${(progress.acuity.d ?? 80).toFixed(0)}¢</b> apart` : ask !== 'interval' ? `<b>${size[ask]}</b> notes at a time` : `<b>${pool.length}</b> of ${on} in play`;
-    $('p-fill').style.width = `${(sp === 'pair' ? streak / S.duelNeed : ask === 'interval' ? pool.filter(progress.known).length / on : ask === 'compare' ? 1 - Math.log2(progress.acuity.d ?? 80) / Math.log2(200) : (size[ask] - 1) / 5) * 100}%`;
+    $('p-fill').style.width = `${(pair ? streak / S.duelNeed : ask === 'interval' ? pool.filter(progress.known).length / on : ask === 'compare' ? 1 - Math.log2(progress.acuity.d ?? 80) / Math.log2(200) : (size[ask] - 1) / 5) * 100}%`;
     $('p-score').textContent = session.n ? `${session.ok} / ${session.n}` : '';
   }
 
-  /* ---- pairs and reviews ---- */
+  /* ---- pairs ---- */
   function offerPair(a, b, n) {
     $('p-suggestText').innerHTML = `<span class="m">${item(a).label}</span> and <span class="m">${item(b).label}</span> mixed up ${n === 2 ? 'twice' : `${n} times`}.`;
     $('p-suggest').hidden = false; $('p-suggestGo').onclick = () => scope.pair([a, b]);
@@ -207,15 +194,11 @@ export function startPractice({ sound, progress, scope, active }) {
     toast(`${a.label} and ${b.label}`, `${S.duelNeed} right in a row. The pair is off your list.`); streak = 0; bar();
     timer = setTimeout(() => scope.back(), 1600);
   }
-  function finishReview() {
-    R = null; ring.show(set, []); ring.say({ top: 'Review', big: 'Done', line1: 'Nothing else is due', line2: 'Each one comes back later, further apart' });
-    $('p-choices').innerHTML = ''; if (S.sfx) sound.chime('level'); $('p-playLabel').textContent = 'Back to practice'; $('p-count').textContent = 'Nothing left to review'; begun = 'over';
-  }
 
   /* ---- the room ---- */
   function load() {
     clearTimeout(timer); set = scope.set; R = null; fresh = null; last = []; streak = 0; begun = false; session = { n: 0, ok: 0 }; hear.root = null; $('p-suggest').hidden = true;
-    if (special()) { ask = 'interval'; markAsk(); }
+    if (duel()) { ask = 'interval'; markAsk(); }
     pool = inPlay(); ring.show(set, pool); idle();
   }
   function idle() {
@@ -227,15 +210,15 @@ export function startPractice({ sound, progress, scope, active }) {
     if (on && !drone) drone = sound.hold(DRONE_HZ, { tone: toneOf(S.timbre), gain: .55, group: 'drone' }); else if (!on && drone) { drone.release(); drone = null; }
     $('p-drone').setAttribute('aria-pressed', String(!!drone));
   }
-  const markAsk = () => $('p-ask').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.v === ask)); b.disabled = !!special() && b.dataset.v !== 'interval'; });
-  const go = () => { if (begun === 'over') return scope.back(); if (R && !R.done) return soundRound(); next(); };
+  const markAsk = () => $('p-ask').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.v === ask)); b.disabled = duel() && b.dataset.v !== 'interval'; });
+  const go = () => { if (R && !R.done) return soundRound(); next(); };
 
   $('p-ask').innerHTML = Object.entries(ASKS).map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('');
   $('p-ask').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; clearTimeout(timer); sound.stopNotes(); ask = b.dataset.v; remember.set('ask', ask); R = null; begun = false; streak = 0; markAsk(); pool = inPlay(); ring.show(set, pool); idle(); });
   $('p-choices').addEventListener('click', e => { const b = e.target.closest('.choice'); if (b) tap(b.dataset.id); });
   $('p-play').addEventListener('click', go);
   $('p-left').addEventListener('click', () => {
-    if (R?.done && R.said) { const c = R.ids.length === 1 ? R.ids[0] : nearest(R.ids, R.said); clearTimeout(timer); return send([...intervalNotes(centsOf(c), R.root, 'harm'), ...intervalNotes(centsOf(R.said), R.root, 'harm', 2.1)]); }
+    if (R?.done && R.said) { const c = R.ids.length === 1 ? R.ids[0] : nearest(R.ids, R.said, centsOf); clearTimeout(timer); return send([...pairNotes(centsOf(c), R.root, 'harm'), ...pairNotes(centsOf(R.said), R.root, 'harm', 2.1)]); }
     send([{ hz: R?.root ?? (hear.root ??= newRoot()), at: 0, dur: 1.4 }]);
   });
   $('p-drone').addEventListener('click', () => { clearTimeout(timer); sound.stopNotes(); setDrone(!drone); hear.root = null; if (R && !R.done) { R.root = newRoot(); sayLive(); } });

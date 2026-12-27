@@ -5,7 +5,7 @@ import { exportAll, importAll } from './progress.js';
 
 const bar = (p, title) => `<span class="mini" title="${title}"><i style="width:${Math.round(p * 100)}%"></i></span>`;
 
-export function startReport({ progress, scope, openPractice, beforeReload }) {
+export function startReport({ progress, scope, openPractice, review, beforeReload }) {
   let all = false;
   function render() {
     const n = progress.today(), d = progress.streak(), due = scope.dueRatios().length;
@@ -21,7 +21,7 @@ export function startReport({ progress, scope, openPractice, beforeReload }) {
   }
   $('reportSheet').addEventListener('sheet-open', render);
   $('r-more').addEventListener('click', () => { all = !all; render(); });
-  $('r-review').addEventListener('click', () => { closeSheet(); scope.review(); openPractice(); });
+  $('r-review').addEventListener('click', review);
   $('r-pairs').addEventListener('click', e => { const k = e.target.closest('button')?.dataset.p; if (!k) return; closeSheet(); scope.visit({ kind: 'list', name: 'pair', title: k.split('|').map(id => itemFromId(id).label).join(' or '), ids: k.split('|') }); openPractice(); });
   $('r-save').addEventListener('click', async () => {
     const text = exportAll(), name = `XenEar progress ${new Date().toISOString().slice(0, 10)}.json`;

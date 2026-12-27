@@ -6,7 +6,7 @@ export const SING_ZONES = [5, 10, 15, 25];
 
 export const S = {
   pb: { harm: true, mel: false, down: false }, timbre: 'bright', vRoot: false, vTone: false, nch: 'auto', sfx: true, motion: true, duelNeed: 12,
-  goOn: true, sgRoot: 130.81, sgTol: 10, gate: 2, noise: false,
+  goOn: true, noSing: false, sgRoot: 130.81, sgTol: 15, gate: 2, noise: false,
 };
 let stored = {};
 try { stored = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* first run, or storage is off */ }
@@ -15,7 +15,7 @@ if (!S.pb || typeof S.pb !== 'object') S.pb = { harm: true, mel: S.mode === 'mel
 delete S.mode; delete S.vVoice;
 if (![8, 12, 16, 20].includes(S.duelNeed)) S.duelNeed = 12;
 if (!SING_ROOTS.some(([hz]) => hz === +S.sgRoot)) S.sgRoot = 130.81;
-if (!SING_ZONES.includes(+S.sgTol)) S.sgTol = 10;
+if (!SING_ZONES.includes(+S.sgTol)) S.sgTol = 15;
 if (!(Number.isInteger(S.gate) && S.gate >= 0 && S.gate <= 10)) S.gate = 2;
 
 export const saveS = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* keep going in memory */ } };

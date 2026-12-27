@@ -4,6 +4,9 @@ import { oddLimitRatios, octaveReduce, chordRatio, nearestJust, ratioName } from
 import { buildSet, activeIds, itemFromId, parseScl, mosModes, mosPatterns, describe, PRESETS } from '../js/sets.js';
 import { createProgress, exportAll, importAll } from '../js/progress.js';
 import { createTracker } from '../js/tracker.js';
+import * as L from '../js/lesson.js';
+import { judgeNote, melodyNotes, chordNotes, intervalNotes } from '../js/rounds.js';
+import { offTarget } from '../js/tuner.js';
 
 const near = (a, b, e = 0.001) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 const store = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), key: i => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
@@ -78,4 +81,63 @@ test('the tracker follows a sung note to within two cents, and ignores silence',
     const t = createTracker(); let got = null; for (let n = 0; n < 40; n++) got = t.step(voice(root * 2 ** (c / 1200), n / 60), sr, 2, n * 16.7, root).c; near(got, c, 2);
   }
   const t = createTracker(); for (let n = 0; n < 10; n++) assert.equal(t.step(new Float32Array(4096), sr, 2, n * 16.7, 130.81).c, null);
+});
+
+/* ---- lessons ---- */
+const ratios = L.STAGES.map((st, s) => ({ st, s })).filter(x => x.st.type === 'r');
+test('the path: 48 ratios, each after its limit opens, and 7 full limits', () => {
+  assert.equal(ratios.length, 48); assert.equal(L.STAGES.length, 55);
+  assert.deepEqual(L.STAGES.slice(0, 8).map(st => st.key), ['3/2', '4/3', 'L3', '5/3', '5/4', '6/5', '8/5', 'L5']);
+});
+test('every ratio has chords that hold it, made of ratios already met', () => {
+  const open = [];
+  for (const { st, s } of ratios) {
+    const known = L.knownAt(s), list = L.chordsWith(st.key, known); assert.ok(list.length, st.key);
+    for (const c of list) {
+      assert.ok(c.notes.every(k => known.includes(k)), `${c.whole} at ${st.key}`); assert.ok(L.placeOf(st.key, c.notes), `${st.key} is not in ${c.whole}`);
+      if (!known.includes(L.between(...c.notes))) open.push(st.key);
+    }
+  }
+  assert.deepEqual([...new Set(open)].sort(), ['11/6', '13/7', '3/2', '5/3', '7/4'], 'only these meet a gap a little early');
+  assert.equal(L.chordsWith('6/5', L.knownAt(5))[0].whole, '4:5:6'); assert.deepEqual(L.placeOf('6/5', ['5/4', '3/2']), [1, 2]);
+});
+test('every phrase holds its ratio between two notes in a row, and no note repeats itself', () => {
+  for (const { st, s } of ratios) for (const size of [2, 3]) for (const way of ['root', 'gap']) for (let i = 0; i < 25; i++) {
+    const known = L.knownAt(s), seq = L.phraseWith(st.key, known, size, way); assert.equal(seq.length, size);
+    assert.ok(seq.every(k => known.includes(k))); assert.ok(seq.every((k, j) => k !== seq[j - 1]), `${st.key}: ${seq}`);
+    if (way === 'gap') assert.ok(L.placeOf(st.key, seq, true) || seq.includes(st.key), `${st.key}: ${seq}`); else assert.ok(seq.includes(st.key));
+  }
+});
+test('answer tiles: always the notes asked for, never more than eight, in order', () => {
+  for (const { st, s } of ratios) { const known = L.knownAt(s), c = L.chordsWith(st.key, known)[0].notes, t = L.tilesAround(c, known); assert.ok(c.every(k => t.includes(k))); assert.ok(t.length <= 8); assert.deepEqual(t, [...t].sort((a, b) => L.centsOf(a) - L.centsOf(b))); }
+  assert.deepEqual(L.tilesAround(['3/2', '2/1'], [...L.knownAt(0), ...L.decoys(L.STAGES[0])]), ['4/3', '3/2', '2/1'], 'the first stage has something to pick the fifth out from');
+});
+test('chords are named in small numbers, with ratios for the notes that would double them', () => {
+  for (const [notes, name] of [['5/4 3/2', '4:5:6'], ['6/5 3/2', '10:12:15'], ['7/6 3/2 7/4', '6:7:9:7/4'], ['5/4 3/2 15/8', '4:5:6:15/8'], ['5/4 3/2 7/4', '4:5:6:7']]) assert.equal(L.chordName(notes.split(' ')), name);
+  for (const L_ of L.LIMITS) for (let i = 0; i < 30; i++) for (const c of L.limitRounds(L_)) { assert.ok(c.every(k => L.info(k).ol <= L_), `${c} in the ${L_}-odd-limit`); assert.ok(!/undefined|null/.test(L.chordName(c))); }
+  assert.equal(L.limitStack(7).whole, '4:5:6:7'); near(L.limitStack(7).cents[2], 968.8259);
+});
+test('older progress moves over: mastered stages stay, with hearing and naming done', () => {
+  const P = L.readPath({ done: 8, cur: 8, sp: { 8: { ph: 2, n: 0, v: 0, run: { '7/4': 3 } } } });
+  assert.equal(P.done, 8); assert.deepEqual(P.sides['6/5'], ['hear', 'name']); assert.deepEqual(P.sides.L5, ['name']); assert.deepEqual(P.sides['7/4'], ['hear']); assert.deepEqual(P.sp[8].name, { step: 1, run: { '7/4': 3 } });
+  assert.equal(L.partNow(P, 8), 'tune'); assert.deepEqual(L.readPath({ done: 3, cur: 3, sp: { 3: { ph: 1, v: 1, run: {} } } }).sides['5/3'], ['hear', 'name'], 'the second pass counts as named');
+  assert.deepEqual(L.readPath({ done: 55, cur: 5 }, { unlocked: true }).sides, {}, 'an unlocked path claims nothing');
+  assert.deepEqual(L.readPath(JSON.parse(JSON.stringify(P))), P, 'and it reads its own file back'); for (const junk of [null, 5, {}, { done: 'x' }, { done: 999, cur: -4, sp: 7, v: 2, sides: 3 }]) assert.ok(L.readPath(junk).done <= 55);
+});
+test('singing can be skipped without closing its side', () => {
+  const P = L.readPath(null); P.sides['3/2'] = ['hear', 'tune']; assert.equal(L.partNow(P, 0), 'sing'); P.sp[0] = { n: {}, skip: ['sing'] }; assert.equal(L.partNow(P, 0), 'name'); delete P.sp[0]; assert.equal(L.partNow(P, 0, ['sing']), 'name');
+  P.sides['3/2'] = ['hear', 'tune', 'name', 'melody', 'chord']; assert.equal(L.partNow(P, 0, ['sing']), null); assert.equal(L.partNow(P, 0), 'sing');
+});
+test('reviews go to open sides first, then to the part seen longest ago', () => {
+  assert.equal(L.reviewPart(['hear', 'name', 'tune', 'melody', 'chord'], { sing: 9 }), 'sing'); assert.equal(L.reviewPart(['hear', 'tune', 'sing', 'name', 'melody', 'chord'], { tune: 5, sing: 4, name: 9, melody: 2, chord: 3 }), 'melody');
+  assert.equal(L.reviewPart(['hear', 'name'], {}, ['name']), 'name');
+  let t = 1e12; const p = createProgress({ storage: store(), now: () => t }); p.cover(Array.from({ length: 20 }, (_, i) => `${i + 3}/2`)); t += 1.5 * 864e5; assert.equal(p.due().length, 8, 'a long path comes back a few at a time');
+  p.reviewed('3/2', true, 'tune'); assert.ok(!p.due().includes('3/2')); assert.equal(p.data.items['3/2'].seen.tune, t); p.reviewed('4/2', false, 'sing'); assert.ok(p.due().includes('4/2'));
+  const box = p.data.items['5/2'].box; p.named('5/2', true); p.reviewed('5/2', true, 'name'); assert.equal(p.data.items['5/2'].box, box + 1, 'naming in a review moves it once');
+});
+test('rounds: notes sound at their exact size, and taps are judged in order or in any order', () => {
+  near(melodyNotes(200, [L.centsOf('5/4'), L.centsOf('3/2')])[2].hz, 300, 1e-9); near(chordNotes(200, [L.centsOf('7/4')], { slow: true }).at(-1).hz, 350, 1e-9); assert.deepEqual(intervalNotes(200, 1200, 'down').map(n => Math.round(n.hz)), [400, 200]);
+  const c = L.centsOf, mel = { ids: ['3/2', '5/4'], found: [] }, ch = { ids: ['5/4', '3/2'], found: ['5/4'], chord: true };
+  assert.deepEqual(judgeNote(mel, '5/4', c), { right: false, real: '3/2' }); assert.deepEqual(judgeNote(ch, '3/2', c), { right: true, real: '3/2' }); assert.equal(judgeNote(ch, '5/4', c), null); assert.deepEqual(judgeNote(ch, '8/5', c), { right: false, real: '3/2' });
+  for (let i = 0; i < 200; i++) { const o = offTarget(315.64, 6); assert.ok(Math.abs(o.c - 315.64) >= 12 && o.lo < 315.64 && o.hi > 315.64 && o.c > o.lo && o.c < o.hi); }
 });

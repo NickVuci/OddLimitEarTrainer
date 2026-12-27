@@ -10,9 +10,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Montserrat:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="css/path.css">
 <link rel="stylesheet" href="css/rooms.css">
+<link rel="stylesheet" href="css/lesson.css">
 <script type="importmap">{"imports":{"xencore":"https://nickvuci.github.io/XenCore/lib/xen-tune-core.browser.js","xensound":"https://nickvuci.github.io/XenSound/lib/xensound.browser.js"}}</script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="foil" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="42" y2="48"><stop offset="0" style="stop-color:var(--gold-lo)"/><stop offset=".22" style="stop-color:var(--gold)"/><stop offset=".4" style="stop-color:var(--gold-hi)"/><stop offset=".55" style="stop-color:var(--gold)"/><stop offset=".75" style="stop-color:var(--gold-lo)"/><stop offset="1" style="stop-color:var(--gold)"/></linearGradient></defs></svg>
 <header class="hud">
   <div class="hud-in">
     <div class="top">
@@ -31,14 +33,29 @@
 <main class="main" data-for="path">
   <div class="wrap">
     <nav class="path" id="path" aria-label="The path"></nav>
-    <div class="pslide"><div class="strack"><i class="sfill" id="pfill"></i><span class="sticks" id="pticks"></span><input type="range" id="pslide" min="0" max="1000" step="1" value="0" aria-label="Scroll along the path"></div><span class="pcount" id="pcount">0 / 55</span></div>
+    <div class="pslide"><div class="strack"><i class="sfill" id="pfill"></i><span class="sticks" id="pticks"></span><input type="range" id="pslide" min="0" max="1000" step="1" value="0" aria-label="Scroll along the path"></div><button type="button" class="reviewbtn" id="reviewBtn" hidden></button><span class="pcount" id="pcount">0 / 55</span></div>
     <div class="devbar" id="devbar" hidden><span class="label">Dev</span><select id="devsec" aria-label="Jump to a section of this stage"></select><button type="button" id="devskip">Complete section ›</button></div>
-    <section class="panel" id="stage" aria-live="polite">
+    <section class="panel" id="stage">
       <div class="shead" id="shead"></div>
-      <div class="prog" id="sprog"></div>
+      <div class="parts" id="parts" role="group" aria-label="Parts of this lesson"></div>
+      <div class="prog" id="sprog" aria-live="polite"></div>
     </section>
+    <div class="lcards" id="l-cards" hidden></div>
     <div class="choices" id="choices"></div>
-    <div class="status" id="status" hidden></div>
+    <div class="tunebox" id="l-tune" hidden>
+      <p class="out" id="l-tout" aria-live="polite"></p>
+      <div class="beats off" id="l-beats"><i aria-hidden="true"></i><span></span></div>
+      <div class="dial" id="l-dial" role="slider" tabindex="0" aria-label="Upper note" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="ruler"></div><i class="dtarget" hidden></i><i class="dmark"></i></div>
+      <div class="fine" id="l-fine"><button type="button" data-n="-1">−1¢</button><button type="button" data-n="-0.1">−0.1</button><span>Drag slowly for fine work</span><button type="button" data-n="0.1">+0.1</button><button type="button" data-n="1">+1¢</button></div>
+    </div>
+    <div class="singbox" id="l-sing" hidden>
+      <p class="out" id="l-sout" aria-live="polite"></p>
+      <div class="holdbar" aria-hidden="true"><i id="l-hold"></i></div>
+      <div class="trace"><canvas id="l-cv" aria-label="Your sung pitch over the last eight seconds"></canvas></div>
+      <div class="sgmeter" aria-hidden="true"><div class="zone" id="l-zone"></div><div class="mid"></div><span class="tl" style="left:6%">−50</span><span class="tl" style="left:25%">−25</span><span class="tl" style="left:75%">+25</span><span class="tl" style="left:94%">+50</span><div class="sgneedle" id="l-needle"></div></div>
+      <div class="knobs"><button type="button" id="l-root"></button><button type="button" id="l-zoneBtn"></button><span class="sglvl" aria-hidden="true"><i id="l-lvl"></i></span></div>
+      <p class="roomnote" id="l-snote"></p>
+    </div>
     <div class="suggest" id="suggest" hidden><p id="suggestText"></p><div class="sacts"><button class="sgo" id="suggestGo">Duel</button><button class="sno" id="suggestNo">Not now</button></div></div>
   </div>
 </main>
@@ -68,14 +85,15 @@
   <div class="seg even" id="t-cue" role="group" aria-label="What you're given"></div>
   <div class="standing2"><span class="scount" id="t-count"></span><span class="mbar"><i id="t-fill"></i></span><span class="sscore" id="t-score"></span></div>
   <div class="ring" id="t-ring" aria-live="polite"></div>
-  <div class="dial" id="t-dial" role="slider" tabindex="0" aria-label="Upper note" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="ruler" id="t-ruler"></div><i class="dmark"></i></div>
+  <div class="dial" id="t-dial" role="slider" tabindex="0" aria-label="Upper note" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div class="ruler"></div><i class="dtarget" hidden></i><i class="dmark"></i></div>
   <div class="fine" id="t-fine"><button type="button" data-n="-1">−1¢</button><button type="button" data-n="-0.1">−0.1</button><span>Drag slowly for fine work</span><button type="button" data-n="0.1">+0.1</button><button type="button" data-n="1">+1¢</button></div>
 </main>
 
 <footer class="ctrlbar">
-  <div class="ctrlbar-in" data-for="path">
-    <button class="playbtn" id="play"><span class="disc"><svg viewBox="0 0 12 14" fill="currentColor"><path d="M0 0l12 7-12 7z"/></svg></span><span id="playLabel">Play</span></button>
-    <button type="button" class="ghost" id="singBtn" title="Sing this stage's intervals">Sing</button>
+  <div class="ctrlbar-in three" data-for="path">
+    <button type="button" class="ghost" id="l-left">Root</button>
+    <button type="button" class="playbtn" id="play"><span class="disc"><svg viewBox="0 0 12 14" fill="currentColor"><path d="M0 0l12 7-12 7z"/></svg></span><span id="playLabel">Play</span></button>
+    <button type="button" class="ghost" id="l-right">Slowly</button>
   </div>
   <div class="ctrlbar-in three" data-for="practice" hidden>
     <button type="button" class="ghost" id="p-left">Root</button>
@@ -138,7 +156,8 @@
   </section>
   <section><h3>The path</h3>
     <div class="acts"><button class="ghost" id="unlockAll">Unlock the whole path</button><button class="ghost danger" id="resetprog">Restart the path</button></div>
-    <p class="note">Unlocking also turns on developer mode: a bar under the path for jumping to any section of a stage. Restarting turns it off. Jumping back into a stage you had passed locks the ones after it; choosing "Mastered" in the bar restores them.</p>
+    <div class="row"><span class="label">Singing in lessons</span><div class="seg" id="o-sing"><button data-v="true">Include</button><button data-v="false">Leave out</button></div></div>
+    <p class="note">Left out or skipped, singing stays an open side on each hexagon. Unlocking opens every stage and every part, and adds a bar under the path for jumping to any section. Restarting turns it off.</p>
   </section>
 </aside>
 

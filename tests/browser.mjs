@@ -34,28 +34,80 @@ let passed = 0;
 const only = process.argv[2];
 async function check(name, f) { if (only && !name.includes(only)) return; const t = Date.now(); try { await f(); passed++; console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { console.log(`FAIL ${name}\n     ${e.message}`); process.exitCode = 1; } }
 
-await check('a place on the path saved before XenEar is still there', async () => {
+await check('a place on the path saved before lessons had six parts is still there', async () => {
   const p = await open({ keys: { 'olet-path-v1': { done: 8, cur: 8, sp: { 8: { ph: 2, n: 0, v: 0, run: { '7/4': 3 } } } }, 'olet-path-conf': { '5/4|6/5': 3 }, 'olet-path-set': { timbre: 'reed', duelNeed: 8 } } });
-  assert.equal(await p.textContent('#pcount'), '8 / 55'); assert.match(await p.textContent('#sprog'), /Step 3.*3 \/ 15/);
+  assert.equal(await p.textContent('#pcount'), '8 / 55'); assert.equal(await p.textContent('#parts .now'), 'Tune'); assert.equal(await p.locator('#parts .on').count(), 1);
+  assert.equal(await p.locator('.node[data-s="5"] .sd.on').count(), 2); assert.equal(await p.locator('.node[data-s="5"] .sd.open').count(), 4);
   assert.equal(await p.evaluate(() => xenear.S.timbre), 'reed'); assert.equal(await p.evaluate(() => xenear.progress.covered().length), 6);
+  await p.click('.node[data-s="5"]'); await p.click('#parts [data-p=chord]'); assert.equal(await p.textContent('#parts .now'), 'Chord', 'a mastered stage opens at any part'); await p.click('#parts [data-p=name]'); assert.match(await p.textContent('#sprog'), /Practice/); assert.ok(await p.locator('#choices .choice').count() <= 8);
   await p.click('#openReport'); assert.match(await p.textContent('#r-pairs'), /5\/4 · 6\/5.*3×/); await p.context().close();
 });
 
-for (const acc of [1, 0.85]) await check(`the whole path can be walked at ${acc * 100}% right`, async () => {
-  const p = await open(); await mute(p);
-  const r = await p.evaluate(async acc => {
-    const yieldNow = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }), t0 = Date.now(); let n = 0, g = 0, most = 0, off = 0;
-    while (Date.now() - t0 < 100000) {
-      const P = JSON.parse(localStorage.getItem('olet-path-v1') || '{"done":0,"cur":0}'); if (P.done >= 55) break;
-      document.getElementById('play').click(); const R = xenear.rooms.path.test.round; if (!R || R.answered) { await yieldNow(); if (++g % 5 === 0) await new Promise(r => setTimeout(r, 1)); continue; }
-      if (/step 4/i.test(document.getElementById('sprog').innerText)) most = Math.max(most, R.keys.length);
-      const f = heard.map(x => x.hz).sort((a, b) => a - b), [a, b] = R.key.split('/').map(Number); if (Math.abs(1200 * Math.log2(f.at(-1) / f[0] / (a / b))) > 0.001) off++;
-      let k = R.key; if (Math.random() > acc) { const o = R.keys.filter(x => x !== k); k = o[Math.floor(Math.random() * o.length)] ?? k; }
-      document.querySelector(`#choices .choice[data-k="${k}"]`).click(); if (++n % 40 === 0) await yieldNow();
+/** Plays the path as someone right `acc` of the time. Every sound is measured against the ratio asked for. */
+const walk = (p, { acc, sing, stages = 55 }) => p.evaluate(async ({ acc, sing, stages }) => {
+  const yieldNow = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }), T = xenear.rooms.path.test, play = document.getElementById('play'), box = document.getElementById('choices'), t0 = Date.now();
+  const cents = k => { const [a, b] = k.split('/').map(Number); return 1200 * Math.log2(a / b); }, n = {}, off = [], hit = () => Math.random() < acc, tiles = () => [...box.querySelectorAll('.choice')], tap = k => tiles().find(b => b.dataset.id === k).click(); let most = 0, idle = 0, taps = 0, k = 0;
+  const lesson = []; let at = T.P.cur, count = {};
+  while (T.P.done < stages && Date.now() - t0 < 200000 && idle < 4000) {
+    if (++k % 60 === 0) await yieldNow();
+    if (T.P.cur !== at) { lesson.push(count); count = {}; at = T.P.cur; }
+    if (T.over) { play.click(); idle = 0; continue; }
+    const part = T.part, add = () => { n[part] = (n[part] ?? 0) + 1; count[part] = (count[part] ?? 0) + 1; idle = 0; };
+    if (part === 'hear') { play.click(); await new Promise(r => setTimeout(r, 1)); idle++; if (T.over || T.job.n) add(); continue; }
+    if (part === 'sing') { if (!sing) { document.getElementById('l-right').click(); add(); continue; } T.parts.sing.test.hit(5); add(); if (!T.over) T.parts.sing.test.next(); continue; }
+    if (part === 'tune') { play.click(); const t = T.parts.tune.test.T; t.c = t.it.cents + (hit() ? 1 : 25); play.click(); add(); continue; }
+    play.click(); const R = T.round; if (!R || R.done) { await yieldNow(); await new Promise(r => setTimeout(r, 1)); idle++; continue; }
+    const up = heard.map(x => 1200 * Math.log2(x.hz / R.root)), want = part === 'name' ? [R.key] : R.ids; if (!want.every(k => up.some(c => Math.abs(c - cents(k)) < 0.001))) off.push(`${part} ${want}: ${up}`);
+    most = Math.max(most, tiles().length); add();
+    if (part === 'name') { const o = tiles().map(b => b.dataset.id).filter(x => x !== R.key); tap(hit() ? R.key : o[Math.floor(Math.random() * o.length)]); taps++; }
+    else { if (!hit()) { const o = tiles().map(b => b.dataset.id).find(x => !R.ids.includes(x)); if (o) { tap(o); taps++; } } for (const id of R.ids) if (!R.done) { tap(part === 'melody' ? R.ids[R.found.length] : id); taps++; } if (!R.done) off.push(`${part} did not end`); }
+  }
+  lesson.push(count); return { n, most, off: off.slice(0, 3), taps, done: T.P.done, sides: Object.values(T.P.sides).map(s => s.length), covered: xenear.progress.covered().length, lesson, stuck: idle >= 4000 ? `${T.part} at stage ${T.P.cur}` : '' };
+}, { acc, sing, stages });
+for (const [acc, sing] of [[1, true], [0.85, false]]) await check(`the whole path can be walked at ${acc * 100}% right, ${sing ? 'singing' : 'skipping singing'}`, async () => {
+  const p = await open(); await mute(p); const r = await walk(p, { acc, sing });
+  console.log(`     ${JSON.stringify(r.n)}, at most ${r.most} tiles; the lesson on 6/5 took ${JSON.stringify(r.lesson[5])}, on 14/11 ${JSON.stringify(r.lesson[29])}`);
+  assert.equal(r.stuck, ''); assert.equal(r.done, 55); assert.ok(r.most <= 8, `${r.most} tiles`); assert.deepEqual(r.off, [], 'every note sounded at its exact size'); assert.ok(r.covered >= 48);
+  assert.ok(r.sides.every(n => n >= (sing ? 5 : 4)), 'every other side is gold'); assert.equal(r.sides.filter(n => n === 6).length, sing ? 48 : 0); assert.equal(await p.locator('.node .sd.open').count(), sing ? 0 : 48);
+  assert.deepEqual(await p.evaluate(() => [document.getElementById('pcount').textContent, JSON.parse(localStorage.getItem('olet-path-v1')).done]), ['55 / 55', 55]); await p.context().close();
+});
+await check('a lesson: parts in order, singing skipped and returned to, and left out from Options', async () => {
+  const p = await open({ keys: { 'olet-path-v1': { v: 2, done: 5, cur: 5, sides: {}, sp: {} } } }); await mute(p); const now = () => p.textContent('#parts .now'), part = x => p.evaluate(x => xenear.rooms.path.test.openPart(x), x);
+  assert.equal(await now(), 'Hear'); assert.equal(await p.locator('#parts button:not(:disabled)').count(), 1, 'the road ahead is closed'); await p.click('#play'); await p.waitForTimeout(30); await p.click('#play'); await p.waitForTimeout(30); assert.equal(await p.textContent('#playLabel'), 'Next: Tune'); await p.click('#play');
+  const tune = (d, press) => p.evaluate(([d, press]) => { const go = document.getElementById('play'), T = () => xenear.rooms.path.test.parts.tune.test.T; go.click(); if (press) document.getElementById('l-right').click(); T().c = T().it.cents + d; go.click(); return document.getElementById('sprog').innerText; }, [d, press]);
+  assert.match(await tune(5), /1 \/ 3/); assert.match(await tune(9), /1 \/ 3/, 'a miss does not count'); assert.match(await tune(0.5, true), /1 \/ 3/, 'nor does a round with the beats on'); await p.click('#l-right'); await tune(1); await tune(-1); await p.click('#play'); assert.equal(await now(), 'Sing');
+  await p.click('#l-right'); assert.equal(await now(), 'Name'); assert.equal(await p.locator('#parts [data-p=sing].open').count(), 1); await p.click('#parts [data-p=sing]'); assert.equal(await now(), 'Sing', 'a skipped part can be opened again'); await p.click('#l-right'); assert.equal(await now(), 'Name');
+  const r = await walk(p, { acc: 1, sing: false, stages: 6 }); assert.equal(r.done, 6); assert.deepEqual(await p.evaluate(() => xenear.rooms.path.test.P.sides['6/5']), ['hear', 'tune', 'name', 'melody', 'chord']);
+  await p.click('#play'); await p.click('#openSet'); await p.click('#o-sing [data-v=false]'); await p.click('#setSheet [data-close]'); const n = await walk(p, { acc: 1, sing: true, stages: 7 }); assert.equal(n.n.sing, undefined, 'left out means it never opens'); assert.equal(n.done, 7);
+  await p.reload(); await p.waitForFunction('window.xenear'); assert.equal(await p.textContent('#pcount'), '7 / 55'); await p.context().close();
+});
+await check('a review visits each due ratio, fills open sides, and asks a missed one again', async () => {
+  const past = { h: '111', n: 3, ok: 3, t: 1, box: 1, due: 1 }, all = ['hear', 'tune', 'sing', 'name', 'melody', 'chord'];
+  const p = await open({ keys: { 'nv:progress:ear': { v: 1, items: { '3/2': past, '4/3': past, '5/3': past, '5/4': { ...past, seen: { tune: 5, sing: 4, name: 1, melody: 3, chord: 2 } }, '17/16': past } }, 'olet-path-v1': { v: 2, done: 5, cur: 5, sides: { '3/2': all, '4/3': all.slice(0, 5), '5/3': ['hear', 'name', 'melody', 'chord', 'sing'], '5/4': all }, sp: {} } } }); await mute(p);
+  assert.match(await p.textContent('#reviewBtn'), /Review 5/); await p.click('#reviewBtn');
+  const r = await p.evaluate(async () => {
+    const T = xenear.rooms.path.test, play = document.getElementById('play'), tap = k => [...document.querySelectorAll('#choices .choice')].find(b => b.dataset.id === k).click(), seen = []; let n = 0, missed = null, hidden = [];
+    while (T.mode === 'review' && n++ < 60) {
+      if (T.over) { if (T.over.label === 'Back to the path') break; T.over.go(); continue; }
+      const id = T.job.x, part = T.part; if (part === 'name') hidden.push(document.querySelector('.bighex b').textContent); seen.push(`${id} ${part}`);
+      if (part === 'sing') { T.parts.sing.test.hit(3); if (!T.over) T.parts.sing.test.next(); continue; }
+      play.click(); if (part === 'tune') { const t = T.parts.tune.test.T; t.c = t.it.cents + (missed ? 1 : 30); missed ??= id; play.click(); continue; }
+      const R = T.round; if (part === 'name') tap(R.key); else while (!R.done) tap(R.ids.find(k => part === 'melody' ? k === R.ids[R.found.length] : !R.found.includes(k)));
     }
-    return { n, most, off, done: JSON.parse(localStorage.getItem('olet-path-v1')).done, covered: xenear.progress.covered().length };
-  }, acc);
-  console.log(`     ${r.n} answers, at most ${r.most} tiles in step 4`); assert.equal(r.done, 55); assert.equal(r.most, 8); assert.equal(r.off, 0, 'every interval sounded at its exact size'); assert.ok(r.covered >= 48); await p.context().close();
+    return { seen, missed, hidden, title: document.getElementById('l-title')?.textContent, due: xenear.progress.due(), sides: T.P.sides, n };
+  });
+  assert.equal(r.title, 'Done for now', JSON.stringify(r)); assert.deepEqual(r.due, []); assert.ok(r.sides['4/3'].includes('chord'), 'an open side fills'); assert.ok(r.sides['5/3'].includes('tune')); assert.ok(r.seen.includes('5/4 name')); assert.ok(r.hidden.every(x => x === '?'), 'the answer is hidden'); assert.ok(r.seen.filter(x => x.startsWith(r.missed)).length >= 2);
+  await p.click('#play'); assert.equal(await p.locator('#reviewBtn').isVisible(), false); assert.equal(await p.textContent('#parts .now'), 'Hear'); await p.context().close();
+});
+await check('singing in a lesson: three matches, then twice from the root alone', async () => {
+  const p = await open({ keys: { 'olet-path-v1': { v: 2, done: 0, cur: 0, sides: { '3/2': ['hear', 'tune'] }, sp: {} } } }); assert.equal(await p.textContent('#parts .now'), 'Sing'); await p.click('#play');
+  await p.waitForFunction(() => /3 \/ 5/.test(document.getElementById('sprog').innerText), null, { timeout: 40000 }); await p.waitForFunction(() => /root alone/i.test(document.getElementById('sprog').innerText), null, { timeout: 8000 });
+  await p.waitForFunction(() => document.getElementById('playLabel').textContent === 'Next: Name', null, { timeout: 40000 }); const s = await p.evaluate(() => xenear.progress.data.items['3/2'].sing); assert.ok(s.n >= 5); assert.ok(Math.abs(s.err / s.n - 6) < 4, `measured ${(s.err / s.n).toFixed(1)}¢, sung 6¢ sharp`);
+  await p.waitForTimeout(1700); assert.equal(await p.evaluate(() => xenear.rooms.path.test.parts.sing.test.mic.on), false, 'the microphone stops when the part is done'); await p.context().close();
+});
+await check('singing from the root alone hears a wrong note as wrong', async () => {
+  const p = await open({ keys: { 'olet-path-v1': { v: 2, done: 1, cur: 1, sides: { '4/3': ['hear', 'tune'] }, sp: { 1: { n: { sing: 3 } } } } } }); await p.click('#play');
+  await p.waitForFunction(() => /Not yet/.test(document.getElementById('l-sout').innerText), null, { timeout: 15000 }); assert.match(await p.textContent('#l-sout'), /2\d\d¢ high/); assert.match(await p.textContent('#sprog'), /3 \/ 5/); await p.click('#tabs [data-room=tune]'); await p.click('#tabs [data-room=path]'); assert.equal(await p.textContent('#playLabel'), 'Start mic'); await p.context().close();
 });
 
 const SETS = [{ kind: 'just', limit: 9 }, { kind: 'edo', n: 22 }, { kind: 'edo', n: 13, of: 3 }, { kind: 'mos', L: 4, s: 3, hard: '3:2', mode: 2 }, { kind: 'harm', upto: 31 }];
@@ -80,14 +132,12 @@ for (const ask of ['interval', 'melody', 'chord', 'compare']) await check(`pract
     await p.context().close();
   }
 });
-await check('practice: a review ends when each due ratio has been named, and a duel clears its pair', async () => {
-  const past = { h: '111', n: 3, ok: 3, t: 1, box: 1, due: 1 }, p = await open({ hash: '#practice', keys: { 'nv:progress:ear': { v: 1, items: { '3/2': past, '5/4': past, '7/4': past } }, 'olet-path-conf': { '5/4|7/4': 2 }, 'olet-path-set': { duelNeed: 8 } } }); await mute(p);
-  const r = await p.evaluate(async () => {
-    const T = xenear.rooms.practice.test, press = () => document.getElementById('p-play').click(), tap = id => [...document.querySelectorAll('#p-choices .choice')].find(b => b.dataset.id === id).click(), out = {};
-    xenear.S.goOn = false; xenear.scope.review(); let n = 0; while (xenear.progress.due().length && n < 20) { press(); const R = T.round, w = n === 0; if (w) tap(['3/2', '5/4', '7/4'].find(x => x !== R.ids[0])); if (!R.done) tap(R.ids[0]); n++; } out.rounds = n; press(); out.end = document.querySelector('#p-ring .rbig').textContent; press(); out.back = xenear.scope.set.title;
-    xenear.scope.pair(['5/4', '7/4']); for (let i = 0; i < 8; i++) { press(); tap(T.round.ids[0]); } out.pairs = xenear.progress.pairs().map(x => x[0]); return out;
-  });
-  assert.equal(r.end, 'Done'); assert.equal(r.back, '7-odd-limit'); assert.ok(r.rounds >= 4 && r.rounds <= 5, `${r.rounds} rounds`); assert.ok(!r.pairs.includes('5/4|7/4')); await p.context().close();
+await check('a duel clears its pair, in Practice and on the path', async () => {
+  const p = await open({ hash: '#practice', keys: { 'olet-path-conf': { '5/4|7/4': 2, '6/5|5/4': 1 }, 'olet-path-set': { duelNeed: 8 }, 'olet-path-v1': { v: 2, done: 7, cur: 5, sides: {}, sp: {} } } }); await mute(p);
+  await p.evaluate(() => { const T = xenear.rooms.practice.test; xenear.S.goOn = false; xenear.scope.pair(['5/4', '7/4']); for (let i = 0; i < 8; i++) { document.getElementById('p-play').click(); [...document.querySelectorAll('#p-choices .choice')].find(b => b.dataset.id === T.round.ids[0]).click(); } });
+  assert.deepEqual(await p.evaluate(() => xenear.progress.pairs().map(x => x[0])), ['6/5|5/4']); await p.click('#tabs [data-room=path]');
+  const left = await p.evaluate(() => { xenear.rooms.path.duel('5/4', '6/5'); const T = xenear.rooms.path.test; for (let i = 0; i < 8; i++) { document.getElementById('play').click(); [...document.querySelectorAll('#choices .choice')].find(b => b.dataset.id === T.round.key).click(); } const say = document.getElementById('playLabel').textContent; document.getElementById('play').click(); return [say, T.mode]; });
+  assert.deepEqual(left, ['Back to the path', 'stage']); assert.deepEqual(await p.evaluate(() => xenear.progress.pairs()), []); await p.context().close();
 });
 
 await check('sing: a voice on 3/2 is matched, and its size measured', async () => {
@@ -123,6 +173,20 @@ await check('nothing moves, spills or gets cut off, from small phones to desktop
       await p.click(`#tabs [data-room=${room}]`); const at = `${room} at ${width}×${height}`, first = await where(); assert.ok(first.spill <= 0, `${at} spills sideways`); assert.ok(first.scroll <= 1 || height < 600, `${at} scrolls by ${first.scroll}`); assert.deepEqual(first.cut, [], `${at} cuts`);
       await p.click(main); const live = await where(); assert.equal(live.boxes, first.boxes, `${at} moved on starting`);
       if (room === 'practice') await p.evaluate(() => { const R = xenear.rooms.practice.test.round; [...document.querySelectorAll('#p-choices .choice')].find(b => b.dataset.id !== R.ids[0]).click(); }); else if (room === 'tune') await p.click(main);
+      const after = await where(); assert.equal(after.boxes, first.boxes, `${at} moved on answering`); assert.deepEqual(after.cut, [], `${at} cuts after answering`);
+    }
+    await p.context().close();
+  }
+});
+await check('lessons: nothing moves inside a part, spills or gets cut, from small phones to laptops', async () => {
+  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [768, 1024], [1280, 800], [1440, 1100]]) for (const theme of ['light', 'dark']) {
+    const p = await open({ width, height, theme, keys: { 'olet-path-v1': { v: 2, done: 32, cur: 29, sides: { '5/4': ['hear', 'name'] }, sp: {} } } }); await mute(p);
+    const where = () => p.evaluate(() => { const m = document.querySelector('main:not([hidden])'), box = e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 2) / 2).join(','); }; const work = [...document.querySelectorAll('.lcards,.choices,.tunebox,.singbox')].filter(e => !e.hidden).map(e => e.getBoundingClientRect().bottom); return { boxes: [...m.firstElementChild.children].filter(e => !e.hidden).map(box).join(' | '), spill: document.documentElement.scrollWidth - innerWidth, under: Math.round(Math.max(...work) - document.querySelector('.ctrlbar').getBoundingClientRect().top), cut: [...document.querySelectorAll('.ctrlbar-in:not([hidden]) .ghost, #playLabel, .parts button, .stepl, .cxcard .label, .out span')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim()) }; });
+    for (const s of [29, 31]) for (const part of s === 29 ? ['hear', 'tune', 'sing', 'name', 'melody', 'chord'] : ['tune', 'name', 'melody', 'chord']) {
+      await p.evaluate(([s, part]) => { const T = xenear.rooms.path.test; if (T.P.cur !== s) T.goTo(s); T.openPart(part); }, [s, part]); const at = `${part} of stage ${s} at ${width}×${height}`, first = await where();
+      assert.ok(first.spill <= 0, `${at} spills sideways`); assert.deepEqual(first.cut, [], `${at} cuts`); if (height > 700) assert.ok(first.under <= 0, `${at} goes ${first.under}px under the buttons`);
+      if (part === 'hear' || part === 'sing') continue; await p.click('#play'); const live = await where(); assert.equal(live.boxes, first.boxes, `${at} moved on starting`);
+      if (part === 'tune') await p.click('#play'); else await p.evaluate(() => { const R = xenear.rooms.path.test.round, tap = k => [...document.querySelectorAll('#choices .choice')].find(b => b.dataset.id === k)?.click(); if (R.key) return tap([...document.querySelectorAll('#choices .choice')].map(b => b.dataset.id).find(k => k !== R.key)); for (const k of R.ids) if (!R.done) tap(R.chord ? k : R.ids[R.found.length]); });
       const after = await where(); assert.equal(after.boxes, first.boxes, `${at} moved on answering`); assert.deepEqual(after.cut, [], `${at} cuts after answering`);
     }
     await p.context().close();

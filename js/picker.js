@@ -26,7 +26,6 @@ export function createScope({ progress }) {
     dropScale(id) { scales = scales.filter(x => x.id !== id); remember.set('scales', scales); if (home.kind === 'scale' && home.id === id) scope.choose({ kind: 'just', limit: 7 }); },
     coveredRatios: () => progress.covered().filter(id => JUST.test(id) && id !== '2/1'),
     dueRatios: () => progress.due().filter(id => JUST.test(id) && id !== '2/1'),
-    review() { scope.visit({ kind: 'list', name: 'review', title: 'Review', ids: scope.coveredRatios() }); },
   };
   return scope;
 }
@@ -36,7 +35,7 @@ const EDOS = [5, 7, 12, 17, 19, 22, 24, 26, 31, 41, 46, 53, 72];
 const seg = (name, list, cur, label = x => x) => `<div class="seg" data-seg="${name}">${list.map(v => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${label(v)}</button>`).join('')}</div>`;
 const row = (label, html) => `<div class="row"><span class="label">${label}</span>${html}</div>`;
 
-export function startPicker({ scope, progress, sound, tone, openPractice }) {
+export function startPicker({ scope, progress, sound, tone, review }) {
   let kind = 'just', draft = {};
   const fresh = { just: { kind: 'just', limit: 7, prime: 13 }, edo: { kind: 'edo', n: 19, of: 2 }, mos: { kind: 'mos', L: 5, s: 2, hard: '2:1', mode: 1 }, harm: { kind: 'harm', upto: 15 }, scale: { kind: 'scale', id: 'ptolemy' } };
   const set = (spec, keepOff) => { const s = { ...spec }; if (!keepOff) { delete s.off; delete s.on; } draft[s.kind] = s; scope.choose(s); render(); };
@@ -88,7 +87,7 @@ export function startPicker({ scope, progress, sound, tone, openPractice }) {
     if (b.dataset.scale) return set({ kind: 'scale', id: b.dataset.scale });
     if (b.dataset.drop) { scope.dropScale(b.dataset.drop); draft.scale = null; return render(); }
     if (b.dataset.yours) {
-      const y = b.dataset.yours; if (y === 'review') { scope.review(); return openPractice(); }
+      const y = b.dataset.yours; if (y === 'review') return review();
       scope.visit(y === 'all' ? { kind: 'list', name: 'yours', title: 'All you have covered', ids: scope.coveredRatios() } : { kind: 'list', name: 'weak', title: 'Your weakest', ids: progress.weakest(8) }); return render();
     }
     if (name === 'limit') return set({ ...d, limit: +v, prime: 13 });

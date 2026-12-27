@@ -1,0 +1,104 @@
+/* The lesson on the path: a hexagon with a side for each part, the part tabs, and the space each part works in. */
+
+/* sides: gold when done, dashed burgundy for the road ahead */
+.sd{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.node.r.sided polygon,.bighex.sided polygon{stroke:none!important}
+.sd.open{stroke:var(--burgundy-mid);stroke-width:1.2;stroke-dasharray:2.5 3.5;stroke-linecap:butt;opacity:.75}
+.sd.now{stroke:var(--burgundy-mid);stroke-width:1.6}
+.sd.on{stroke:url(#foil);stroke-width:2.6}
+.bighex .hx{position:absolute;inset:0}
+.bighex .sd.open{stroke-width:1.6;stroke-dasharray:4 5}
+.bighex .sd.now{stroke-width:2.2}
+.bighex .sd.on{stroke-width:5}
+.bighex.lit .sd.open,.bighex.lit .sd.now{opacity:.35}
+.node.cur .sd.open{stroke:var(--burgundy-mid)}
+.bighex.won .hx,.biglat.won .gold{animation:won 1s ease-out 1}
+@keyframes won{0%{filter:none}30%{filter:brightness(1.35) drop-shadow(0 0 5px var(--gold))}100%{filter:none}}
+.sinfo h2 .m{font-family:var(--font-mono);font-weight:500;font-size:.86em}
+.desc .m{font-family:var(--font-mono);font-weight:500}
+.sinfo .desc{min-height:4.5em}
+.sinfo .desc[hidden]{display:none}
+
+/* the parts, as tabs that also draw the line above the progress row */
+.parts{display:grid;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));gap:4px}
+.parts button{position:relative;min-width:0;height:34px;padding:7px 0 0;border:0;background:none;font-size:12px;font-weight:500;line-height:1;color:var(--ink-muted);cursor:pointer;white-space:nowrap;overflow:hidden}
+.parts button::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:repeating-linear-gradient(90deg,var(--burgundy-soft) 0 5px,transparent 5px 9px)}
+.parts button.open::before{background:repeating-linear-gradient(90deg,var(--burgundy-mid) 0 5px,transparent 5px 9px)}
+.parts button.now{color:var(--ink);font-weight:600}
+.parts button.now::before{background:var(--burgundy-mid)}
+.parts button.on::before{background:var(--foil);background-size:260% 100%}
+.parts button.on{color:var(--gold-ink)}
+.parts button.on.now{color:var(--ink)}
+.parts button:disabled{cursor:default}
+.parts button:not(:disabled):hover{color:var(--ink)}
+.parts button:focus-visible{outline-offset:-2px}
+.panel .prog{padding-top:0;border-top:0}
+.prog .stepl{white-space:nowrap}
+
+/* cards: the notes of a phrase or chord, or three ways to hear a ratio */
+.lcards{display:flex;flex-direction:column}
+.cxcard.missed{border-color:var(--alert)}
+.cxcard.whole b{font-size:clamp(15px,4.6vw,22px);white-space:nowrap}
+.cxcard:nth-child(1):not(.whole) b{color:var(--ink)}
+.brace{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));column-gap:8px;height:14px}
+.brace i{grid-row:1;height:9px;margin-top:4px;border:solid var(--gold);border-width:0 2px 2px}
+.cardline{height:26px;padding:0 4px;border:0;background:none;font-size:13px;line-height:26px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.cardline b{font-family:var(--font-mono);font-weight:500;color:var(--ink)}
+.cardline:disabled{cursor:default}
+
+/* tiles */
+.choices{display:flex;flex-direction:column}
+.choice.hearing{background:transparent;cursor:pointer}
+
+/* tune and sing: one line of words that never changes height, then the instrument */
+.tunebox,.singbox{display:flex;flex-direction:column;gap:10px}
+.out{margin:0;height:32px;display:flex;align-items:baseline;gap:10px;overflow:hidden;white-space:nowrap;font-size:13px;line-height:32px;color:var(--ink-muted)}
+.out .verdict{font-family:var(--font-display);font-style:italic;font-weight:600;font-size:23px;color:var(--ink)}
+.out .verdict.ok{background:var(--foil-ink);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:3px}
+.out .verdict.no{color:var(--alert)}
+.out b{font-family:var(--font-mono);font-weight:500;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
+.out span{overflow:hidden;text-overflow:ellipsis}
+.beats{position:relative;height:30px;border:1px solid var(--burgundy-soft);border-radius:2px;overflow:hidden;transition:opacity .2s}
+.beats i{position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--burgundy-mid) 0 28px,transparent 28px 56px);opacity:.28}
+.beats span{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--font-mono);font-size:12.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.beats.off{opacity:.45}.beats.off i{display:none}
+.dtarget{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--gold)}
+.dtarget::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:calc(var(--z) * 2);margin-left:calc(var(--z) * -1);background:var(--gold);opacity:.22}
+.tunebox .dial{height:84px}
+.singbox .trace{flex:none;height:clamp(84px,13vh,170px)}
+.holdbar{height:4px;margin-top:-6px;background:var(--burgundy-soft);overflow:hidden}
+.holdbar i{display:block;height:100%;width:0;background:var(--foil);background-size:260% 100%}
+.linkish b{font-weight:600}
+
+/* reviews that are due, beside the slider */
+.reviewbtn{flex:none;height:30px;padding:0 10px;border:1px solid var(--gold);border-radius:2px;background:var(--gold-soft);font-size:12px;font-weight:600;color:var(--gold-ink);cursor:pointer}
+.reviewbtn b{font-family:var(--font-mono);font-weight:500}
+.reviewbtn:hover{background:var(--gold);color:var(--on-gold)}
+.playbtn.plain .disc{display:none}
+.ghost[aria-pressed="true"]{border-width:2px}
+.devbar.off{opacity:.4;pointer-events:none}
+
+@media (max-width:640px){
+  .sinfo .desc{min-height:4.26em}
+  .parts button{font-size:11px;height:31px}
+  .tunebox .dial{height:76px}
+  .prog .stepl{letter-spacing:.1em}
+}
+@media (max-width:350px){.fine span{visibility:hidden}.fine{justify-content:space-between}.fine span{flex:0 1 0;width:0}.parts button{font-size:10px;letter-spacing:-.01em}.parts{gap:3px}.cxcard{padding:8px}.cxcard b{font-size:17px}}
+@media (max-height:700px){.sinfo .desc{min-height:2.84em}.parts button{height:27px;padding-top:5px}.tunebox,.singbox{gap:7px}.singbox .trace{height:96px}.tunebox .dial{height:60px}.out{height:28px;line-height:28px}.singbox .roomnote{display:none}.singbox:has(.roomnote b) .roomnote{display:block;height:36px;white-space:normal}}
+
+/* short phones: a smaller path and tighter notes, so the work fits under the panel */
+@media (max-height:700px){
+  .node.l .lat{width:50px;height:50px}.node.l{width:50px}.node.l .lat svg{width:38px;height:38px}
+  .strack,.strack input{height:24px}.strack input::-webkit-slider-runnable-track{height:24px}.strack input::-webkit-slider-thumb{margin-top:3px}
+  .cxcard{padding:7px 10px}.choices .choice{padding-top:9px;padding-bottom:6px}
+  .tunebox .beats{height:26px}.fine button{height:40px}
+}
+/* laptops: the panel on the left, the work beside it */
+@media (min-width:900px) and (max-height:920px){
+  main[data-for=path] .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(6,auto) 1fr;column-gap:28px;align-items:start}
+  .path{grid-area:1/1/2/3}.pslide{grid-area:2/1/3/3}.devbar{grid-area:3/1/4/3}
+  .panel{grid-area:4/1/8/2}.lcards,.tunebox,.singbox{grid-area:4/2}.choices{grid-area:5/2}.lcards[hidden]+.choices{grid-row:4}.suggest{grid-area:6/2}
+  .bighex{width:80px;height:92px}.bighex b{font-size:19px}.biglat{width:100px;height:100px}.sinfo h2.long{font-size:20px}.desc{font-size:13px}
+  .singbox .trace{height:clamp(110px,22vh,200px)}.sinfo .desc{min-height:4.5em}
+}

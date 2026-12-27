@@ -1,5 +1,5 @@
 // One record of what you can hear, sing and tune, shared by every room. Kept in this browser.
-//   nv:progress:ear   { v, items: { <interval id>: { h, n, ok, t, box, due, sing:{n,err,t}, tune:{n,err,best,t} } }, days, grow, acuity, zone }
+//   nv:progress:ear   { v, items: { <interval id>: { h, n, ok, t, box, due, seen:{part:t}, sing:{n,err,t}, tune:{n,err,best,t} } }, days, grow, acuity, zone }
 //   olet-path-conf    mix-ups, { "a|b": count }; the path has always kept them here
 const KEY = 'nv:progress:ear', PAIRS = 'olet-path-conf', DAY = 864e5;
 // a review is due this many days after the last one; each right answer on a due interval moves it one place along
@@ -20,6 +20,8 @@ export function createProgress({ storage = browserStorage(), now = () => Date.no
   const savePairs = () => { write(PAIRS, pairs); changed(); };
   const item = id => data.items[id] ?? (data.items[id] = { h: '', n: 0, ok: 0, t: 0, box: 0, due: 0 });
   const tick = () => { const k = dayKey(now()); data.days[k] = (data.days[k] ?? 0) + 1; };
+  // one place along the gaps, or two back; a miss stays due until it's right
+  const on = (r, t) => { r.box = Math.min(GAPS.length - 1, r.box + 1); r.due = t + GAPS[r.box] * DAY; }, back = (r, t) => { if (r.box) { r.box = Math.max(1, r.box - 2); r.due = t; } };
   const recent = (id, k = 5) => { const h = (data.items[id]?.h ?? '').slice(-k); return h.length ? [...h].filter(c => c === '1').length / h.length : null; };
 
   const api = {
@@ -30,9 +32,14 @@ export function createProgress({ storage = browserStorage(), now = () => Date.no
     named(id, right) {
       const r = item(id), t = now(), was = r.due && r.due <= t;
       r.h = (r.h + (right ? '1' : '0')).slice(-RECENT); r.n++; if (right) r.ok++; r.t = t;
-      if (!right) { if (r.box) { r.box = Math.max(1, r.box - 2); r.due = t; } }   // stays due until it's named right
-      else if (r.box ? was : api.known(id)) { r.box = Math.min(GAPS.length - 1, r.box + 1); r.due = t + GAPS[r.box] * DAY; }
+      if (!right) back(r, t); else if (r.box ? was : api.known(id)) on(r, t);
       tick(); save();
+    },
+    /** A review round in one part of the lesson. Naming has already moved the ratio by the time this is called. */
+    reviewed(id, right, part) {
+      const r = item(id), t = now(); (r.seen ??= {})[part] = t;
+      if (part !== 'name') { if (!right) back(r, t); else if (!r.box || r.due <= t) on(r, t); }
+      save();
     },
     sung(id, err) { const r = item(id), s = r.sing ?? (r.sing = { n: 0, err: 0 }); s.n++; s.err += Math.abs(err); s.t = now(); tick(); save(); },
     tuned(id, err) { const r = item(id), s = r.tune ?? (r.tune = { n: 0, err: 0, best: 999 }); s.n++; s.err += Math.abs(err); s.best = Math.min(s.best, Math.abs(err)); s.t = now(); tick(); save(); },
@@ -42,8 +49,8 @@ export function createProgress({ storage = browserStorage(), now = () => Date.no
     recent,
     /** How much an interval needs work: 1 for solid, up to about 5. */
     need(id) { const r = data.items[id]; if (!r?.n) return 3; const a = recent(id, RECENT); return 1 + 3 * (1 - a) + (r.n < 4 ? 1 : 0); },
-    /** Marks intervals covered elsewhere (a stage mastered on the path) so they come back for review. */
-    cover(ids, days = 1) { let any = false; ids.forEach(id => { const r = item(id); if (!r.box) { r.box = 1; r.due = now() + days * DAY; any = true; } }); if (any) save(); },
+    /** Marks intervals covered elsewhere (a stage mastered on the path) so they come back for review, eight a day when there are many. */
+    cover(ids, days = 1) { let k = 0; ids.forEach(id => { const r = item(id); if (!r.box) { r.box = 1; r.due = now() + (days + Math.floor(k++ / 8)) * DAY; } }); if (k) save(); },
     covered: () => Object.keys(data.items).filter(id => data.items[id].box > 0),
     due: () => Object.keys(data.items).filter(id => data.items[id].box > 0 && data.items[id].due <= now()).sort((a, b) => data.items[a].due - data.items[b].due),
     weakest: k => Object.keys(data.items).filter(id => data.items[id].n >= 3).sort((a, b) => recent(a, RECENT) - recent(b, RECENT)).slice(0, k),
